@@ -1,0 +1,52 @@
+[
+  {
+    "text": "NAIVAS SUPERMARKET KILIMANI",
+    "label": "groceries",
+    "p": 0.91326
+  },
+  {
+    "text": "matatu to town",
+    "label": "fare-matatu",
+    "p": 0.993346
+  },
+  {
+    "text": "Java House Westlands",
+    "label": "eating-out",
+    "p": 0.798998
+  },
+  {
+    "text": "bundles za wiki",
+    "label": "airtime-bundles",
+    "p": 0.988551
+  },
+  {
+    "text": "printing notes 20",
+    "label": "academic-printing",
+    "p": 0.997499
+  },
+  {
+    "text": "KINYOZI SHOP",
+    "label": "personal-care",
+    "p": 0.940175
+  },
+  {
+    "text": "jumia order",
+    "label": "shopping",
+    "p": 0.938107
+  },
+  {
+    "text": "Netflix",
+    "label": "leisure",
+    "p": 0.692995
+  },
+  {
+    "text": "hostel rent september",
+    "label": "hostel-rent",
+    "p": 0.997723
+  },
+  {
+    "text": "harambee contribution",
+    "label": "other",
+    "p": 0.98857
+  }
+]

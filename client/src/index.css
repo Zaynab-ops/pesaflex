@@ -1,0 +1,53 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Theme tokens as "R G B" so Tailwind opacity modifiers work. Light = the original PesaFlex palette. */
+@layer base {
+  :root {
+    --paper: 246 248 245;  --surface: 255 255 255;  --sunken: 240 244 241;
+    --ink: 20 32 27;  --ink-soft: 75 91 83;  --ink-faint: 96 110 103;
+    --line: 220 228 222;  --mint: 232 243 236;
+    --leaf: 31 122 85;  --leaf-100: 214 235 223;
+    --heading: 15 61 46;
+    --primary: 15 61 46;  --primary-hover: 22 77 58;  --primary-fg: 255 255 255;
+    --sidebar: 10 43 32;  --appbar: 15 61 46;
+    --coin-soft: 251 241 218;  --coin-ink: 138 94 8;
+    --overspend: 194 65 45;  --overspend-soft: 249 228 224;
+    --slate: 84 101 124;  --slate-soft: 231 236 243;
+    color-scheme: light;
+  }
+  /* Dark mode: the admin portal and the student app each have their own switch that sets this class. */
+  .dark {
+    --paper: 8 18 14;  --surface: 15 29 23;  --sunken: 11 23 18;
+    --ink: 226 236 230;  --ink-soft: 166 182 174;  --ink-faint: 138 155 147;
+    --line: 35 54 45;  --mint: 21 43 35;
+    --leaf: 63 191 134;  --leaf-100: 23 59 44;
+    --heading: 232 245 238;
+    --primary: 52 170 116;  --primary-hover: 68 190 134;  --primary-fg: 4 19 12;
+    --sidebar: 5 14 11;  --appbar: 20 107 79;
+    --coin-soft: 52 41 16;  --coin-ink: 240 196 104;
+    --overspend: 240 116 95;  --overspend-soft: 58 28 23;
+    --slate: 150 168 192;  --slate-soft: 30 39 52;
+    color-scheme: dark;
+  }
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-paper font-sans text-ink antialiased; }
+  h1, h2, h3 { @apply font-display tracking-tight; }
+  :focus-visible { @apply outline-none ring-2 ring-coin ring-offset-2 ring-offset-paper; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+}
+
+@layer components {
+  .card { @apply rounded-card border border-line bg-surface shadow-card; }
+  .eyebrow { @apply font-mono text-[11px] uppercase tracking-[0.14em] text-ink-faint; }
+  .num { @apply font-mono tabular-nums; }
+  .btn { @apply inline-flex min-h-[40px] items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-primary { @apply btn bg-primary text-primary-fg hover:bg-primary-hover; }
+  .btn-ghost { @apply btn border border-line bg-surface text-ink hover:bg-mint; }
+  .btn-danger { @apply btn border border-overspend/30 bg-surface text-overspend hover:bg-overspend-soft; }
+  .field { @apply w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-leaf focus:outline-none focus:ring-2 focus:ring-leaf-100; }
+  .chip { @apply inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors; }
+}

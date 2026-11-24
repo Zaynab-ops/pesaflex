@@ -1,0 +1,98 @@
+[
+  {
+    "file": "receipt-01.jpg",
+    "merchant": "NAIVAS SUPERMARKET",
+    "totalCents": 34500,
+    "date": "2026-11-18",
+    "rotation": 0,
+    "blur": 0
+  },
+  {
+    "file": "receipt-02.jpg",
+    "merchant": "QUICKMART",
+    "totalCents": 76500,
+    "date": "2026-11-02",
+    "rotation": 0.6,
+    "blur": 0
+  },
+  {
+    "file": "receipt-03.jpg",
+    "merchant": "JAVA HOUSE",
+    "totalCents": 104000,
+    "date": "2026-11-19",
+    "rotation": -0.8,
+    "blur": 0
+  },
+  {
+    "file": "receipt-04.jpg",
+    "merchant": "CARREFOUR",
+    "totalCents": 92900,
+    "date": "2026-11-05",
+    "rotation": 1.2,
+    "blur": 0
+  },
+  {
+    "file": "receipt-05.jpg",
+    "merchant": "USIU BOOKSHOP",
+    "totalCents": 39000,
+    "date": "2026-11-11",
+    "rotation": 0,
+    "blur": 0.4
+  },
+  {
+    "file": "receipt-06.jpg",
+    "merchant": "GOODLIFE PHARMACY",
+    "totalCents": 43000,
+    "date": "2026-11-14",
+    "rotation": -1.5,
+    "blur": 0
+  },
+  {
+    "file": "receipt-07.jpg",
+    "merchant": "CHICKEN INN",
+    "totalCents": 74000,
+    "date": "2026-11-07",
+    "rotation": 0,
+    "blur": 0.6
+  },
+  {
+    "file": "receipt-08.jpg",
+    "merchant": "KINYOZI SPOT",
+    "totalCents": 30000,
+    "date": "2026-11-16",
+    "rotation": 0.5,
+    "blur": 0
+  },
+  {
+    "file": "receipt-09.jpg",
+    "merchant": "CHANDARANA FOODPLUS",
+    "totalCents": 88500,
+    "date": "2026-11-09",
+    "rotation": 2.5,
+    "blur": 0.5
+  },
+  {
+    "file": "receipt-10.jpg",
+    "merchant": "PIZZA INN",
+    "totalCents": 140000,
+    "date": "2026-11-13",
+    "rotation": 0,
+    "blur": 0
+  },
+  {
+    "file": "receipt-11.jpg",
+    "merchant": "TOTAL ENERGIES CYBER",
+    "totalCents": 25000,
+    "date": "2026-11-10",
+    "rotation": 0,
+    "blur": 1
+  },
+  {
+    "file": "receipt-12.jpg",
+    "merchant": "MAGUNAS SUPERMARKET",
+    "totalCents": 56500,
+    "date": "2026-11-04",
+    "rotation": -3,
+    "blur": 0.8
+  }
+]

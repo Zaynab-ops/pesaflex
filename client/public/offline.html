@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0F3D2E" />
+  <title>Offline · PesaFlex</title>
+  <style>
+    :root { color-scheme: light; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0F3D2E; color: #fff; font: 16px/1.5 system-ui, sans-serif; text-align: center; padding: 24px; box-sizing: border-box; }
+    img { width: 72px; height: 72px; border-radius: 20px; }
+    h1 { font-size: 26px; margin: 20px 0 8px; }
+    p { margin: 0 auto; max-width: 340px; color: rgba(255,255,255,.75); }
+    button { margin-top: 24px; border: 0; border-radius: 999px; padding: 10px 20px; font: 600 15px system-ui, sans-serif; background: #fff; color: #0F3D2E; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="/icons/icon-192.png" alt="" />
+    <h1>You are offline</h1>
+    <p>PesaFlex needs a connection for this page. Your data is safe on the server; nothing is stored on this device.</p>
+    <button onclick="location.reload()">Try again</button>
+  </main>
+</body>
+</html>
