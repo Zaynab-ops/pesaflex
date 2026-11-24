@@ -82,7 +82,10 @@ export async function seed({ demo = false } = {}) {
        ON CONFLICT (lower(name)) DO NOTHING`, [name, type, institution, contact, lat, lng]);
   }
   if (!demo) { await bootstrapSuperAdmin(); return; }
-  if (env.isProd) throw new Error('Demo data is never loaded in production');
+  // a live server only gets demo data when it is explicitly a demonstration server
+  if (env.isProd && process.env.ALLOW_DEMO_DATA !== 'yes') {
+    throw new Error('Demo data is not loaded in production. Set ALLOW_DEMO_DATA=yes only on a demonstration server.');
+  }
   const { rows: [tipCount] } = await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM tips');
   if (tipCount!.n === 0) {
     await pool.query(`INSERT INTO tips (title, body, is_published) VALUES
@@ -168,6 +171,19 @@ export async function seed({ demo = false } = {}) {
   await demoHistory();
   await demoSurvivalPlan(stu!.id, cat);
   await demoGroup(stu!.id, hash, cat);
+  if (env.isProd) await lockDemoStaff();
+}
+
+/**
+ * On a public demonstration server the demo staff accounts would be a back door, because their password is
+ * published in the README and the report. Give them a random password nobody knows; the real super
+ * administrator (SUPERADMIN_EMAIL) is not touched. Demo students keep the demo password for demonstrations.
+ */
+async function lockDemoStaff() {
+  const { rowCount } = await pool.query(
+    `UPDATE users SET password_hash = $1 WHERE email LIKE '%@pesaflex.test' AND role <> 'student'`,
+    [await hashPassword(newToken())]);
+  if (rowCount) console.log(`Demo staff accounts locked (${rowCount}); sign in to the admin portal with your own account.`);
 }
 
 /** Wanjiku gets the survival plan from the wireframes: KSh 45,000 HELB money over 60 days, a week in. */

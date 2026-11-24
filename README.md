@@ -163,6 +163,12 @@ and the API all run from one address (for example `https://pesaflex.onrender.com
 The start command applies new migrations and default content before the server starts; it is safe to run on every
 deploy. The log line `web app: served from this server` confirms the app was built.
 
+To show the demonstration data on a demo server (the Hostel B chama, Wanjiku's 60-day plan and about 450
+students with history), add `ALLOW_DEMO_DATA=yes` and deploy once with the start command
+`node dist/server/src/db/seed.js --demo && npm start`, then put the normal start command back and delete the
+variable. Demo students keep the password `Passw0rd!demo`; the demo staff accounts are locked with a random password
+on a live server, so the admin portal is reached only with your own super administrator account.
+
 ## Production checklist
 
 - See `deploy/nginx.conf` for an HTTPS server with the security headers the web app needs.
