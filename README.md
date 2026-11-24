@@ -148,6 +148,21 @@ PESAFLEX_APP_URL=https://app.pesaflex.co.ke npx cap add android
 npm run android:sync && npm run android:open   # build a signed AAB in Android Studio
 ```
 
+## Hosting on Render (one service)
+
+The API server also delivers the built web app when `client/dist` exists, so the student app, the admin portal
+and the API all run from one address (for example `https://pesaflex.onrender.com`).
+
+| Render setting | Value |
+|---|---|
+| Root directory | `server` |
+| Build command | `npm install --include=dev && npm run build && cd .. && npm run build -w client` |
+| Start command | `node dist/server/src/db/seed.js && npm start` |
+| Environment | `NODE_ENV=production`, `DATABASE_URL` (the Render database's Internal Database URL), `APP_URL` and `CORS_ORIGINS` both set to the service address, `SUPERADMIN_EMAIL`, `SUPERADMIN_NAME`, and `SUPERADMIN_PASSWORD` for the first deploy only |
+
+The start command applies new migrations and default content before the server starts; it is safe to run on every
+deploy. The log line `web app: served from this server` confirms the app was built.
+
 ## Production checklist
 
 - See `deploy/nginx.conf` for an HTTPS server with the security headers the web app needs.

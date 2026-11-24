@@ -1,0 +1,29 @@
+env:
+  contexts:
+    - name: pesaflex
+      urls: ["http://localhost:4173"]
+      includePaths: ["http://localhost:4173.*"]
+  parameters:
+    failOnError: false
+    progressToStdout: true
+jobs:
+  - type: requestor
+    requests:
+      - url: http://localhost:4173/api/status
+      - url: http://localhost:4173/api/auth/session
+      - url: http://localhost:4173/api/student/plans/current
+      - url: http://localhost:4173/api/student/groups
+      - url: http://localhost:4173/api/admin/users
+      - url: http://localhost:4173/login
+      - url: http://localhost:4173/register
+      - url: http://localhost:4173/admin/login
+  - type: spider
+    parameters: { context: pesaflex, maxDuration: 2 }
+  - type: passiveScan-wait
+    parameters: { maxDuration: 3 }
+  - type: activeScan
+    parameters: { context: pesaflex, maxScanDurationInMins: 12, maxRuleDurationInMins: 2 }
+  - type: report
+    parameters: { template: traditional-json, reportDir: ., reportFile: zap-report.json }
+  - type: report
+    parameters: { template: traditional-html, reportDir: ., reportFile: zap-report.html }

@@ -10,13 +10,17 @@ import { publicRouter } from './routes/public.js';
 import { studentRouter } from './routes/student.js';
 import { adminRouter } from './routes/admin/index.js';
 import { paymentsRouter } from './routes/payments.js';
+import { serveWebApp } from './lib/webapp.js';
+import { env } from './config/env.js';
 import './lib/payments.js'; // registers how M-Pesa results (real or simulated) are applied
 
-export function createApp() {
+export function createApp({ webApp = !env.isTest }: { webApp?: boolean } = {}) {
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', 1); // one reverse proxy (e.g. Nginx) in front; req.ip is the real client IP
+  app.set('trust proxy', 1); // one reverse proxy (e.g. Nginx or Render) in front; req.ip is the real client IP
   app.use(trackRequests);
+  // the built web app, when it is present (single-service hosting); the API below keeps its own headers
+  if (webApp) serveWebApp(app);
   app.use(securityHeaders);
   app.use(strictCors);
   // M-Pesa callbacks come from Safaricom's servers, not a browser: no CSRF header, own body limit
