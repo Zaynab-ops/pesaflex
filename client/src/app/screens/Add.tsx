@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import type { ReceiptScan } from '@shared/groups';
 import { QUICK_TAG_LABELS, type MpesaDraft, type QuickTag } from '@shared/schemas';
 import { ApiError } from '../../lib/api';
@@ -31,7 +31,11 @@ async function compress(file: File): Promise<Blob> {
 /** WF-07 (M-Pesa SMS), WF-08 (receipt) and manual entry, for money out and money in. */
 export default function Add() {
   const { user } = useAuth();
-  const [mode, setMode] = useState<Mode>('manual');
+  const [params] = useSearchParams();   // the dashboard's quick actions open the SMS or receipt tab directly
+  const [mode, setMode] = useState<Mode>(() => {
+    const m = params.get('mode');
+    return m === 'sms' || m === 'receipt' ? m : 'manual';
+  });
   const [type, setType] = useState<'expense' | 'income'>('expense');
   const [tag, setTag] = useState<QuickTag>('MANUAL');
   const [categoryId, setCategoryId] = useState<string | null>(null);

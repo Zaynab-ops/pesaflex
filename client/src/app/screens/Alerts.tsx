@@ -62,7 +62,7 @@ export default function Alerts() {
               <li key={a.id} className={`border-l-4 py-3.5 pl-3 ${TONE[a.severity]} ${a.isRead ? 'opacity-70' : ''}`}>
                 <div className="flex items-start justify-between gap-3">
                   <p className={`text-[16px] leading-snug ${a.isRead ? '' : 'font-semibold text-heading'}`}>{a.message}</p>
-                  {!a.isRead && <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-overspend" aria-label="Unread" />}
+                  {!a.isRead && <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-overspend" role="img" aria-label="Unread" />}
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                   <span className="text-ink-faint">{when(a.createdAt)}</span>

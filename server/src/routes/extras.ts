@@ -1,6 +1,6 @@
 import { Router, type Request } from 'express';
 import multer from 'multer';
-import { pool, query } from '../db/pool.js';
+import { inTransaction, query } from '../db/pool.js';
 import { pushConfigured, smsConfigured } from '../lib/alerts.js';
 import { audit } from '../lib/audit.js';
 import { predictCategory, modelInfo } from '../lib/classifier.js';
@@ -163,35 +163,34 @@ extrasRouter.get('/export', async (req, res, next) => {
  * push subscriptions and saved corrections are deleted, sessions end and sign-in stops working.
  */
 extrasRouter.post('/account/delete', validate({ body: deleteAccountInput }), async (req, res, next) => {
-  const client = await pool.connect();
   try {
     const id = uid(req);
-    const { rows: [u] } = await client.query<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = $1', [id]);
+    const { rows: [u] } = await query<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = $1', [id]);
     if (!u || !(await verifyPassword(u.password_hash, (req.body as { password: string }).password))) {
       throw badRequest('Password is incorrect', [{ path: 'password', message: 'Password is incorrect' }]);
     }
-    const { rowCount: open } = await client.query(`SELECT 1 FROM loans WHERE borrower_id = $1 AND status IN ('voting', 'approved', 'disbursing', 'disbursed')`, [id]);
+    const { rowCount: open } = await query(`SELECT 1 FROM loans WHERE borrower_id = $1 AND status IN ('voting', 'approved', 'disbursing', 'disbursed')`, [id]);
     if (open) throw badRequest('Repay or cancel your group loan before deleting your account');
-    const { rowCount: chair } = await client.query(
+    const { rowCount: chair } = await query(
       `SELECT 1 FROM group_members m WHERE m.user_id = $1 AND m.role = 'chair' AND m.left_at IS NULL
           AND EXISTS (SELECT 1 FROM group_members o WHERE o.group_id = m.group_id AND o.user_id <> $1 AND o.left_at IS NULL)`, [id]);
     if (chair) throw badRequest('Hand over or close your savings group before deleting your account');
-    await client.query('BEGIN');
-    await client.query(
-      `UPDATE users SET email = $2, full_name = 'Deleted student', phone = NULL, university = NULL, status = 'deleted', deleted_at = now(),
-              password_hash = $3, alert_channels = '{in_app}', quiet_start = NULL, quiet_end = NULL, token_version = token_version + 1
-        WHERE id = $1`, [id, `deleted-${id}@deleted.invalid`, await hashPassword(randomBytes(32).toString('base64url'))]);
-    await client.query('DELETE FROM receipts WHERE user_id = $1', [id]);
-    await client.query('DELETE FROM push_subscriptions WHERE user_id = $1', [id]);
-    await client.query('DELETE FROM category_feedback WHERE user_id = $1', [id]);
-    await client.query('UPDATE group_members SET left_at = now() WHERE user_id = $1 AND left_at IS NULL', [id]);
-    await client.query('COMMIT');
+    const unusable = await hashPassword(randomBytes(32).toString('base64url'));
+    await inTransaction(async (client) => {
+      await client.query(
+        `UPDATE users SET email = $2, full_name = 'Deleted student', phone = NULL, university = NULL, status = 'deleted', deleted_at = now(),
+                password_hash = $3, alert_channels = '{in_app}', quiet_start = NULL, quiet_end = NULL, token_version = token_version + 1
+          WHERE id = $1`, [id, `deleted-${id}@deleted.invalid`, unusable]);
+      await client.query('DELETE FROM receipts WHERE user_id = $1', [id]);
+      await client.query('DELETE FROM push_subscriptions WHERE user_id = $1', [id]);
+      await client.query('DELETE FROM category_feedback WHERE user_id = $1', [id]);
+      await client.query('UPDATE group_members SET left_at = now() WHERE user_id = $1 AND left_at IS NULL', [id]);
+    });
     await revokeUserSessions(id, 'account_deleted');
     await audit(req, 'privacy.account_deleted', { type: 'user', id });
     clearCookie(res, 'student');
     res.status(204).end();
   } catch (e) {
-    await client.query('ROLLBACK').catch(() => {});
     next(e);
-  } finally { client.release(); }
+  }
 });

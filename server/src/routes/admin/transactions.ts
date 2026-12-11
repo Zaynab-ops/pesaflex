@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { pool, query } from '../../db/pool.js';
+import { inTransaction, query } from '../../db/pool.js';
 import { audit } from '../../lib/audit.js';
 import { kesValue, toCsv } from '../../lib/csv.js';
 import { HttpError, notFound } from '../../lib/http.js';
@@ -100,27 +100,26 @@ transactionsRouter.get('/:id', requirePermission('transactions.view'), validate(
  */
 transactionsRouter.post('/:id/reverse', requirePermission('transactions.reverse'), adminWriteLimiter,
   validate({ params: idParam, body: reverseInput }), async (req, res, next) => {
-    const client = await pool.connect();
     try {
       const { reason, confirmReference } = req.body as { reason: string; confirmReference: string };
-      await client.query('BEGIN');
-      const { rows: [t] } = await client.query<{ id: string; reference: string; status: string; amount_cents: number; user_id: string }>(
-        'SELECT id, reference, status, amount_cents, user_id FROM transactions WHERE id = $1 FOR UPDATE', [req.params.id]);
-      if (!t) throw notFound('Transaction');
-      if (t.reference !== confirmReference) throw new HttpError(400, 'reference_mismatch', 'The reference you typed does not match this transaction');
-      if (t.status !== 'successful') throw new HttpError(409, 'not_reversible', `Only successful transactions can be reversed (this one is ${t.status})`);
-      await client.query(
-        `UPDATE transactions SET status = 'reversed', reversed_by = $2, reversal_reason = $3 WHERE id = $1`,
-        [t.id, req.user!.id, reason]);
-      await client.query('COMMIT');
+      const t = await inTransaction(async (client) => {
+        const { rows: [t] } = await client.query<{ id: string; reference: string; status: string; amount_cents: number; user_id: string }>(
+          'SELECT id, reference, status, amount_cents, user_id FROM transactions WHERE id = $1 FOR UPDATE', [req.params.id]);
+        if (!t) throw notFound('Transaction');
+        if (t.reference !== confirmReference) throw new HttpError(400, 'reference_mismatch', 'The reference you typed does not match this transaction');
+        if (t.status !== 'successful') throw new HttpError(409, 'not_reversible', `Only successful transactions can be reversed (this one is ${t.status})`);
+        await client.query(
+          `UPDATE transactions SET status = 'reversed', reversed_by = $2, reversal_reason = $3 WHERE id = $1`,
+          [t.id, req.user!.id, reason]);
+        return t;
+      });
       await audit(req, 'transaction.reverse', { type: 'transaction', id: t.id }, { reference: t.reference, reason, studentId: t.user_id });
       await notify({ kind: 'admin_event', title: `Transaction ${t.reference} reversed`, body: `By ${req.user!.email}: ${reason}`, target: { type: 'transaction', id: t.id } });
       res.json({ id: t.id, status: 'reversed' });
     } catch (e) {
-      await client.query('ROLLBACK').catch(() => {});
       if (!(e instanceof HttpError)) {
         await audit(req, 'transaction.reverse', { type: 'transaction', id: req.params.id }, {}, 'failure').catch(() => {});
       }
       next(e);
-    } finally { client.release(); }
+    }
   });

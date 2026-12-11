@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { pool, query } from '../db/pool.js';
+import { inTransaction, pool, query } from '../db/pool.js';
 import { raiseAlert } from '../lib/alerts.js';
 import { audit } from '../lib/audit.js';
 import { darajaEnabled } from '../lib/daraja.js';
@@ -110,9 +110,7 @@ groupsRouter.post('/groups', validate({ body: groupInput }), async (req, res, ne
     const { rows: [n] } = await query<{ n: number }>('SELECT count(*)::int AS n FROM group_members WHERE user_id = $1 AND left_at IS NULL', [uid(req)]);
     if (n!.n >= 5) throw badRequest('You can be in at most 5 groups');
     if (g.startsOn < addDays(nairobiDate(), -31)) throw badRequest('The start date can be at most a month ago');
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
+    const id = await inTransaction(async (client) => {
       let id = '';
       for (let i = 0; i < 5 && !id; i++) {
         const code = Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[randomInt(32)]).join('');
@@ -123,10 +121,10 @@ groupsRouter.post('/groups', validate({ body: groupInput }), async (req, res, ne
         id = row?.id ?? '';
       }
       await client.query(`INSERT INTO group_members (group_id, user_id, role, payout_position) VALUES ($1, $2, 'chair', 1)`, [id, uid(req)]);
-      await client.query('COMMIT');
-      await audit(req, 'group.create', { type: 'group', id }, { name: g.name });
-      res.status(201).json({ group: await summary(await membership(id, uid(req)), uid(req)) });
-    } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
+      return id;
+    });
+    await audit(req, 'group.create', { type: 'group', id }, { name: g.name });
+    res.status(201).json({ group: await summary(await membership(id, uid(req)), uid(req)) });
   } catch (e) { next(e); }
 });
 

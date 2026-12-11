@@ -1,6 +1,6 @@
 import { Router, type Request } from 'express';
 import type { PoolClient } from 'pg';
-import { pool, query } from '../db/pool.js';
+import { inTransaction, pool, query } from '../db/pool.js';
 import { raiseAlert, type AlertType, type Severity } from '../lib/alerts.js';
 import { audit } from '../lib/audit.js';
 import { badRequest, conflict, notFound } from '../lib/http.js';
@@ -123,49 +123,48 @@ survivalRouter.post('/plans/preview', validate({ body: planInput }), async (req,
 });
 
 survivalRouter.post('/plans', validate({ body: planInput }), async (req, res, next) => {
-  const client = await pool.connect();
   try {
     const userId = uid(req);
     const p = req.body as PlanInput;
-    await client.query('BEGIN');
-    // serialise plan creation per student
-    await client.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [userId]);
-    const { rowCount: active } = await client.query(`SELECT 1 FROM survival_plans WHERE user_id = $1 AND status = 'active'`, [userId]);
-    if (active) throw conflict('You already have an active plan. End it from your profile before starting a new one.');
-    const { rowCount: used } = await client.query('SELECT 1 FROM survival_plans WHERE funding_event_id = $1', [p.fundingId]);
-    if (used) throw conflict('A plan has already been made from this money. Record the new money you received.');
-    const { result, bufferPercent, funding } = await calculate(client, userId, p);
-    const t = result.totals;
-    const { rows: [plan] } = await client.query<{ id: string }>(
-      `INSERT INTO survival_plans (user_id, funding_event_id, start_date, end_date, funding_cents, essentials_cents, buffer_cents,
-                                   goals_cents, flexible_cents, daily_limit_cents, buffer_percent)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
-      [userId, funding.id, result.startDate, result.endDate, t.fundingCents, t.essentialsCents, t.bufferCents, t.goalsCents,
-       t.flexibleCents, result.dailyLimitCents, bufferPercent]);
-    for (const [i, e] of p.essentials.entries()) {
+    await getSettings(); // load the settings before taking a connection for the transaction
+    const planId = await inTransaction(async (client) => {
+      // serialise plan creation per student
+      await client.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [userId]);
+      const { rowCount: active } = await client.query(`SELECT 1 FROM survival_plans WHERE user_id = $1 AND status = 'active'`, [userId]);
+      if (active) throw conflict('You already have an active plan. End it from your profile before starting a new one.');
+      const { rowCount: used } = await client.query('SELECT 1 FROM survival_plans WHERE funding_event_id = $1', [p.fundingId]);
+      if (used) throw conflict('A plan has already been made from this money. Record the new money you received.');
+      const { result, bufferPercent, funding } = await calculate(client, userId, p);
+      const t = result.totals;
+      const { rows: [plan] } = await client.query<{ id: string }>(
+        `INSERT INTO survival_plans (user_id, funding_event_id, start_date, end_date, funding_cents, essentials_cents, buffer_cents,
+                                     goals_cents, flexible_cents, daily_limit_cents, buffer_percent)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+        [userId, funding.id, result.startDate, result.endDate, t.fundingCents, t.essentialsCents, t.bufferCents, t.goalsCents,
+         t.flexibleCents, result.dailyLimitCents, bufferPercent]);
+      for (const [i, e] of p.essentials.entries()) {
+        await client.query(
+          'INSERT INTO plan_essentials (plan_id, name, amount_cents, category_id, due_date, sort_order) VALUES ($1,$2,$3,$4,$5,$6)',
+          [plan!.id, e.name, e.amountCents, e.categoryId, e.dueDate, i]);
+      }
+      // money set aside for goals counts as saved straight away
+      for (const c of p.goalContributions) {
+        await client.query(`INSERT INTO goal_deposits (goal_id, amount_cents, source, plan_id) VALUES ($1, $2, 'plan', $3)`, [c.goalId, c.amountCents, plan!.id]);
+      }
+      // the money received is recorded once, as income, so balances and reports include it
+      const today = nairobiDate();
       await client.query(
-        'INSERT INTO plan_essentials (plan_id, name, amount_cents, category_id, due_date, sort_order) VALUES ($1,$2,$3,$4,$5,$6)',
-        [plan!.id, e.name, e.amountCents, e.categoryId, e.dueDate, i]);
-    }
-    // money set aside for goals counts as saved straight away
-    for (const c of p.goalContributions) {
-      await client.query(`INSERT INTO goal_deposits (goal_id, amount_cents, source, plan_id) VALUES ($1, $2, 'plan', $3)`, [c.goalId, c.amountCents, plan!.id]);
-    }
-    // the money received is recorded once, as income, so balances and reports include it
-    const today = nairobiDate();
-    await client.query(
-      `INSERT INTO transactions (user_id, type, amount_cents, category_id, tag, note, occurred_at, source)
-       VALUES ($1, 'income', $2, NULL, $3, $4,
-               CASE WHEN $5::date < $6::date THEN ($5::date + time '12:00') AT TIME ZONE 'Africa/Nairobi' ELSE now() END, 'manual')`,
-      [userId, Number(funding.amount_cents), INCOME_TAG[funding.source], `${FUNDING_LABELS[funding.source]} for survival plan`.slice(0, 140),
-       funding.received_on, today]);
-    await client.query('COMMIT');
-    res.status(201).json({ plan: await loadPlan(userId, plan!.id) });
+        `INSERT INTO transactions (user_id, type, amount_cents, category_id, tag, note, occurred_at, source)
+         VALUES ($1, 'income', $2, NULL, $3, $4,
+                 CASE WHEN $5::date < $6::date THEN ($5::date + time '12:00') AT TIME ZONE 'Africa/Nairobi' ELSE now() END, 'manual')`,
+        [userId, Number(funding.amount_cents), INCOME_TAG[funding.source], `${FUNDING_LABELS[funding.source]} for survival plan`.slice(0, 140),
+         funding.received_on, today]);
+      return plan!.id;
+    });
+    // the plan is loaded after the connection used for creating it has been returned to the pool
+    res.status(201).json({ plan: await loadPlan(userId, planId) });
   } catch (e) {
-    await client.query('ROLLBACK').catch(() => {});
     next(e);
-  } finally {
-    client.release();
   }
 });
 

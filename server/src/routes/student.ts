@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { pool, query } from '../db/pool.js';
+import { inTransaction, pool, query } from '../db/pool.js';
 import { conflict, badRequest, notFound } from '../lib/http.js';
 import { notify } from '../lib/notify.js';
 import { getSettings } from '../lib/settings.js';
@@ -181,22 +181,21 @@ studentRouter.get('/support/tickets', async (req, res, next) => {
 });
 
 studentRouter.post('/support/tickets', ticketLimiter, validate({ body: newTicketInput }), async (req, res, next) => {
-  const client = await pool.connect();
   try {
     const { subject, category, body } = req.body as { subject: string; category: string; body: string };
-    await client.query('BEGIN');
-    const { rows: [t] } = await client.query<{ id: string; reference: string }>(
-      `INSERT INTO support_tickets (user_id, subject, category) VALUES ($1, $2, $3) RETURNING id, reference`,
-      [req.user!.id, subject, category]);
-    await client.query(
-      `INSERT INTO support_messages (ticket_id, author_id, from_staff, body) VALUES ($1, $2, false, $3)`, [t!.id, req.user!.id, body]);
-    await client.query('COMMIT');
-    await notify({ kind: 'support_ticket', title: `New support request ${t!.reference}`, body: subject, target: { type: 'ticket', id: t!.id } });
-    res.status(201).json({ id: t!.id, reference: t!.reference });
+    const t = await inTransaction(async (client) => {
+      const { rows: [row] } = await client.query<{ id: string; reference: string }>(
+        `INSERT INTO support_tickets (user_id, subject, category) VALUES ($1, $2, $3) RETURNING id, reference`,
+        [req.user!.id, subject, category]);
+      await client.query(
+        `INSERT INTO support_messages (ticket_id, author_id, from_staff, body) VALUES ($1, $2, false, $3)`, [row!.id, req.user!.id, body]);
+      return row!;
+    });
+    await notify({ kind: 'support_ticket', title: `New support request ${t.reference}`, body: subject, target: { type: 'ticket', id: t.id } });
+    res.status(201).json({ id: t.id, reference: t.reference });
   } catch (e) {
-    await client.query('ROLLBACK').catch(() => {});
     next(e);
-  } finally { client.release(); }
+  }
 });
 
 studentRouter.get('/support/tickets/:id', validate({ params: idParam }), async (req, res, next) => {
