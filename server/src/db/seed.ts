@@ -8,6 +8,7 @@ import argon2 from 'argon2';
 import { fileURLToPath } from 'node:url';
 import { pool } from './pool.js';
 import { migrate } from './migrate.js';
+import { demoWeeks } from './demoWeeks.js';
 import { env } from '../config/env.js';
 import { createResetLink } from '../lib/accounts.js';
 import { newToken } from '../lib/crypto.js';
@@ -81,7 +82,12 @@ export async function seed({ demo = false } = {}) {
       `INSERT INTO support_resources (name, type, institution, contact, latitude, longitude) VALUES ($1,$2,$3,$4,$5,$6)
        ON CONFLICT (lower(name)) DO NOTHING`, [name, type, institution, contact, lat, lng]);
   }
-  if (!demo) { await bootstrapSuperAdmin(); return; }
+  if (!demo) {
+    await bootstrapSuperAdmin();
+    // on a demonstration server, keep the demo student's weeks 1 to 4 filled in up to today on every start
+    if (process.env.ALLOW_DEMO_DATA === 'yes') console.log(await demoWeeks());
+    return;
+  }
   // a live server only gets demo data when it is explicitly a demonstration server
   if (env.isProd && process.env.ALLOW_DEMO_DATA !== 'yes') {
     throw new Error('Demo data is not loaded in production. Set ALLOW_DEMO_DATA=yes only on a demonstration server.');
@@ -171,6 +177,7 @@ export async function seed({ demo = false } = {}) {
   await demoHistory();
   await demoSurvivalPlan(stu!.id, cat);
   await demoGroup(stu!.id, hash, cat);
+  console.log(await demoWeeks());
   if (env.isProd) await lockDemoStaff();
 }
 

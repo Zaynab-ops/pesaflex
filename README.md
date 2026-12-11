@@ -165,8 +165,9 @@ deploy. The log line `web app: served from this server` confirms the app was bui
 
 To show the demonstration data on a demo server (the Hostel B chama, Wanjiku's 60-day plan and about 450
 students with history), add `ALLOW_DEMO_DATA=yes` and deploy once with the start command
-`node dist/server/src/db/seed.js --demo && npm start`, then put the normal start command back and delete the
-variable. Demo students keep the password `Passw0rd!demo`; the demo staff accounts are locked with a random password
+`node dist/server/src/db/seed.js --demo && npm start`, then put the normal start command back. While
+`ALLOW_DEMO_DATA=yes` stays set, every start also fills in Wanjiku's weeks 1 to 4 on the student dashboard up to
+today; delete the variable when the server stops being a demo server. Demo students keep the password `Passw0rd!demo`; the demo staff accounts are locked with a random password
 on a live server, so the admin portal is reached only with your own super administrator account.
 
 ## Production checklist

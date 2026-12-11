@@ -1,7 +1,7 @@
-import { Bar, CartesianGrid, Cell, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { kes, kesCompact } from '../lib/format';
 
-const C = { leaf: '#1F7A55', mint: '#8CC5A6', red: '#C2412D', coin: '#E3A82B', faint: '#8A9890', line: '#DCE4DE' };
+const C = { leaf: '#1F7A55', red: '#C2412D', coin: '#E3A82B', faint: '#8A9890', line: '#DCE4DE' };
 
 export interface WeekPoint { week: string; budget: number; spent: number; state: 'done' | 'current' | 'upcoming' }
 
@@ -12,23 +12,33 @@ function niceTop(cents: number) {
   return ([1, 2, 4, 5, 8, 10].find((m) => m * mag >= ksh) ?? 10) * mag * 100;
 }
 
-/** Weeks 1 to 4 in one chart: bars for what was spent each week, and a line for that week's budget (its envelope). */
+interface DotProps { cx?: number; cy?: number; index?: number; payload?: WeekPoint & { shown: number | null } }
+
+/** A point on the spent line: red when that week went over its budget. */
+function SpentDot({ cx, cy, index, payload }: DotProps) {
+  if (cx == null || cy == null || payload?.shown == null) return <g key={`d${index}`} />;
+  const over = payload.spent > payload.budget;
+  return <circle key={`d${index}`} cx={cx} cy={cy} r={over ? 5.5 : 4.5} fill={over ? C.red : C.leaf} stroke="#fff" strokeWidth={2} />;
+}
+
+/** Weeks 1 to 4 as two lines: what was spent each week, and that week's budget (its envelope). */
 export default function WeeksChart({ points }: { points: WeekPoint[] }) {
   const top = niceTop(Math.max(...points.map((p) => Math.max(p.budget, p.spent)), 1) * 1.1);
+  // weeks still to come have no spending yet, so the spent line stops at this week
+  const data = points.map((p) => ({ ...p, shown: p.state === 'upcoming' ? null : p.spent }));
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <ComposedChart data={points} margin={{ top: 12, right: 8, bottom: 0, left: 0 }}>
+      <LineChart data={data} margin={{ top: 12, right: 16, bottom: 0, left: 0 }}>
         <CartesianGrid stroke={C.line} vertical={false} />
-        <XAxis dataKey="week" tickLine={false} axisLine={{ stroke: C.line }} tick={{ fontSize: 12, fill: C.faint }} />
+        <XAxis dataKey="week" tickLine={false} axisLine={{ stroke: C.line }} tick={{ fontSize: 12, fill: C.faint }} padding={{ left: 18, right: 18 }} />
         <YAxis tickLine={false} axisLine={false} width={62} domain={[0, top]} ticks={[0, top / 4, top / 2, (top * 3) / 4, top]}
           tick={{ fontSize: 10, fill: C.faint }} tickFormatter={(v: number) => kesCompact(v)} />
-        <Bar dataKey="spent" radius={[5, 5, 0, 0]} maxBarSize={44} isAnimationActive={false}>
-          {points.map((p) => <Cell key={p.week} fill={p.spent > p.budget ? C.red : p.state === 'current' ? C.leaf : C.mint} />)}
-        </Bar>
-        <Line dataKey="budget" stroke={C.coin} strokeWidth={2.5} isAnimationActive={false}
-          dot={{ r: 4, fill: C.coin, stroke: '#fff', strokeWidth: 1.5 }} activeDot={{ r: 5 }} />
-        <Tooltip content={<Tip />} cursor={{ fill: 'rgba(31,122,85,0.08)' }} />
-      </ComposedChart>
+        <Line dataKey="budget" stroke={C.coin} strokeWidth={2.5} strokeDasharray="6 4" isAnimationActive={false}
+          dot={{ r: 3.5, fill: C.coin, stroke: '#fff', strokeWidth: 1.5 }} activeDot={{ r: 5 }} />
+        <Line dataKey="shown" stroke={C.leaf} strokeWidth={3} isAnimationActive={false} connectNulls={false}
+          dot={<SpentDot />} activeDot={{ r: 6, fill: C.leaf, stroke: '#fff', strokeWidth: 2 }} />
+        <Tooltip content={<Tip />} cursor={{ stroke: C.line, strokeWidth: 1.5 }} />
+      </LineChart>
     </ResponsiveContainer>
   );
 }

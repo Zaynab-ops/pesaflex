@@ -99,9 +99,9 @@ function WeeksOneToFour({ plan }: { plan: SurvivalPlan }) {
         </Suspense>
       </div>
       <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft" aria-hidden="true">
-        <li className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-leaf" />Spent (bars)</li>
-        <li className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-overspend" />Over budget</li>
-        <li className="flex items-center gap-1.5"><span className="h-0.5 w-5 rounded bg-coin" />Weekly budget (line)</li>
+        <li className="flex items-center gap-1.5"><span className="h-[3px] w-5 rounded bg-leaf" />Spent each week</li>
+        <li className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-overspend" />Over budget</li>
+        <li className="flex items-center gap-1.5"><span className="w-5 border-t-2 border-dashed border-coin" />Weekly budget</li>
       </ul>
       <table className="mt-3 w-full text-left text-[14px]">
         <thead><tr className="text-xs uppercase tracking-wide text-ink-soft">
@@ -147,7 +147,7 @@ function Stat({ label, value, note, bad }: { label: string; value: string; note:
 const nairobiDay = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Nairobi' }).format(new Date(iso));
 const weekday = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' });
 
-/** The last seven days in one chart: bars for each day's flexible spending against today's limit, and a line for the running total. */
+/** The last seven days in one chart: a line for each day's flexible spending against today's limit, and a line for the running total. */
 function LastSevenDays({ entries, limitCents, protectedIds }: { entries: ExpenseRow[]; limitCents: number; protectedIds: Set<string> }) {
   const today = todayIso();
   const days = Array.from({ length: 7 }, (_, i) => addDaysIso(today, i - 6));
@@ -170,8 +170,8 @@ function LastSevenDays({ entries, limitCents, protectedIds }: { entries: Expense
         </Suspense>
       </div>
       <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft" aria-hidden="true">
-        <li className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-leaf" />Spent each day (left scale)</li>
-        <li className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-overspend" />Over the limit</li>
+        <li className="flex items-center gap-1.5"><span className="h-[3px] w-5 rounded bg-leaf" />Spent each day (left scale)</li>
+        <li className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-overspend" />Over the limit</li>
         <li className="flex items-center gap-1.5"><span className="h-0.5 w-5 rounded bg-coin" />Running total (right scale)</li>
         <li className="flex items-center gap-1.5"><span className="w-5 border-t-2 border-dashed border-heading" />Today's limit</li>
       </ul>

@@ -1,4 +1,4 @@
-import { Bar, CartesianGrid, Cell, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { kes, kesCompact } from '../lib/format';
 
 const C = { forest: '#0F3D2E', leaf: '#1F7A55', mint: '#8CC5A6', red: '#C2412D', coin: '#E3A82B', faint: '#8A9890', line: '#DCE4DE' };
@@ -11,7 +11,7 @@ export interface DayPoint {
 }
 
 /**
- * Two views of the same seven days in one chart: bars for what was spent each day, read against
+ * Two views of the same seven days in one chart: a line for what was spent each day, read against
  * today's limit (dashed), and a line for the running total, on its own scale on the right.
  */
 /** A round top for an axis in cents: 1, 2, 4, 5 or 8 times a power of ten shillings, so the ticks are whole numbers. */
@@ -30,22 +30,28 @@ export default function HomeChart({ points, limitCents }: { points: DayPoint[]; 
     <ResponsiveContainer width="100%" height={200}>
       <ComposedChart data={points} margin={{ top: 12, right: 4, bottom: 0, left: 0 }}>
         <CartesianGrid stroke={C.line} vertical={false} />
-        <XAxis dataKey="day" tickLine={false} axisLine={{ stroke: C.line }} tick={{ fontSize: 11, fill: C.faint }} />
+        <XAxis dataKey="day" tickLine={false} axisLine={{ stroke: C.line }} tick={{ fontSize: 11, fill: C.faint }} padding={{ left: 10, right: 10 }} />
         <YAxis yAxisId="day" tickLine={false} axisLine={false} width={66} domain={[0, topDay]} ticks={[0, topDay / 4, topDay / 2, (topDay * 3) / 4, topDay]}
           tick={{ fontSize: 10, fill: C.faint }} tickFormatter={(v: number) => kesCompact(v)} />
         <YAxis yAxisId="total" orientation="right" tickLine={false} axisLine={false} width={66}
           domain={[0, topTotal]} ticks={[0, topTotal / 4, topTotal / 2, (topTotal * 3) / 4, topTotal]}
           tick={{ fontSize: 10, fill: C.leaf }} tickFormatter={(v: number) => kesCompact(v)} />
-        <Bar yAxisId="day" dataKey="spent" radius={[4, 4, 0, 0]} maxBarSize={26} isAnimationActive={false}>
-          {points.map((p) => <Cell key={p.day} fill={p.spent > limitCents ? C.red : p.isToday ? C.leaf : C.mint} />)}
-        </Bar>
+        <Line yAxisId="day" dataKey="spent" stroke={C.leaf} strokeWidth={3} isAnimationActive={false}
+          dot={<DayDot limitCents={limitCents} />} activeDot={{ r: 6, fill: C.leaf, stroke: '#fff', strokeWidth: 2 }} />
         <ReferenceLine yAxisId="day" y={limitCents} stroke={C.forest} strokeDasharray="5 4" strokeWidth={1.5} />
         <Line yAxisId="total" dataKey="total" stroke={C.coin} strokeWidth={2.5} isAnimationActive={false}
           dot={{ r: 3.5, fill: C.coin, stroke: '#fff', strokeWidth: 1.5 }} activeDot={{ r: 5 }} />
-        <Tooltip content={<Tip limitCents={limitCents} />} cursor={{ fill: 'rgba(31,122,85,0.08)' }} />
+        <Tooltip content={<Tip limitCents={limitCents} />} cursor={{ stroke: C.line, strokeWidth: 1.5 }} />
       </ComposedChart>
     </ResponsiveContainer>
   );
+}
+
+/** A point on the daily line: red on a day that went over today's limit. */
+function DayDot({ cx, cy, index, payload, limitCents }: { cx?: number; cy?: number; index?: number; payload?: DayPoint; limitCents: number }) {
+  if (cx == null || cy == null || !payload) return <g key={`d${index}`} />;
+  const over = payload.spent > limitCents;
+  return <circle key={`d${index}`} cx={cx} cy={cy} r={over ? 5.5 : 4} fill={over ? C.red : C.leaf} stroke="#fff" strokeWidth={2} />;
 }
 
 function Tip({ active, payload, limitCents }: { active?: boolean; payload?: { payload: DayPoint }[]; limitCents: number }) {
