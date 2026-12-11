@@ -31,9 +31,9 @@ export default function HomeChart({ points, limitCents }: { points: DayPoint[]; 
       <ComposedChart data={points} margin={{ top: 12, right: 4, bottom: 0, left: 0 }}>
         <CartesianGrid stroke={C.line} vertical={false} />
         <XAxis dataKey="day" tickLine={false} axisLine={{ stroke: C.line }} tick={{ fontSize: 11, fill: C.faint }} />
-        <YAxis yAxisId="day" tickLine={false} axisLine={false} width={58} domain={[0, topDay]} ticks={[0, topDay / 4, topDay / 2, (topDay * 3) / 4, topDay]}
+        <YAxis yAxisId="day" tickLine={false} axisLine={false} width={66} domain={[0, topDay]} ticks={[0, topDay / 4, topDay / 2, (topDay * 3) / 4, topDay]}
           tick={{ fontSize: 10, fill: C.faint }} tickFormatter={(v: number) => kesCompact(v)} />
-        <YAxis yAxisId="total" orientation="right" tickLine={false} axisLine={false} width={58}
+        <YAxis yAxisId="total" orientation="right" tickLine={false} axisLine={false} width={66}
           domain={[0, topTotal]} ticks={[0, topTotal / 4, topTotal / 2, (topTotal * 3) / 4, topTotal]}
           tick={{ fontSize: 10, fill: C.leaf }} tickFormatter={(v: number) => kesCompact(v)} />
         <Bar yAxisId="day" dataKey="spent" radius={[4, 4, 0, 0]} maxBarSize={26} isAnimationActive={false}>

@@ -18,6 +18,7 @@ const AdminApp = lazy(() => import('./admin/AdminApp'));
 
 // Screens other than Home and Add load on first use, so the app opens quickly on a phone.
 const PlanScreen = lazy(() => import('./app/screens/Plan'));
+const DashboardScreen = lazy(() => import('./app/screens/Dashboard'));
 const PlanNew = lazy(() => import('./app/screens/PlanNew'));
 const Goals = lazy(() => import('./app/screens/Goals'));
 const GoalNew = lazy(() => import('./app/screens/GoalNew'));
@@ -64,6 +65,7 @@ export function App() {
         <Route path="/reset-password" element={<StudentResetPasswordPage />} />
         <Route element={<StudentOnly><StudentShell /></StudentOnly>}>
           <Route index element={<Home />} />
+          <Route path="dashboard" element={<DashboardScreen />} />
           <Route path="plan" element={<PlanScreen />} />
           <Route path="plan/new" element={<PlanNew />} />
           <Route path="add" element={<Add />} />

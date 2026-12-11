@@ -1,27 +1,23 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { GroupSummary } from '@shared/groups';
 import type { ExpenseRow, Goal, Level, SupportResource, SurvivalPlan } from '@shared/planning';
 import { useAuth } from '../../lib/auth';
 import { isNetworkError, readSnapshot, saveSnapshot } from '../../lib/offline';
 import { useAsync } from '../../lib/useAsync';
-import { addDaysIso, ksh, pf, shortDay, todayIso, whole } from '../data';
+import { ksh, pf, shortDay, whole } from '../data';
 import { useUnreadAlerts } from '../Shell';
 import { Bar, BarButton, Empty, Icon, Label, Loading, Notice, Panel, Row, Screen } from '../ui';
-
-// the chart library loads only when the dashboard has a plan to chart (the Plan screen shares it)
-const HomeChart = lazy(() => import('../HomeChart'));
 
 /** Everything the dashboard shows; also kept on the phone so it can be shown offline. */
 interface HomeData {
   plan: SurvivalPlan | null;
   recent: ExpenseRow[];
-  week: ExpenseRow[];          // entries of the last seven days, for the daily chart
   goals: Goal[];
   groups: GroupSummary[];
 }
 
-/** WF-05: Dashboard. */
+/** WF-05: Home, the student's starting screen. The charts are on the Dashboard tab. */
 export default function Home() {
   const { user } = useAuth();
   const nav = useNavigate();
@@ -31,11 +27,9 @@ export default function Home() {
     try {
       const [plan, recent] = await Promise.all([pf.currentPlan(), pf.entries(1, 4)]);
       // the rest only adds detail: if one of them fails, the dashboard still opens
-      const [week, goals, groups] = await Promise.allSettled([
-        pf.entries(1, 100, addDaysIso(todayIso(), -6)), pf.goals(), pf.groups()]);
+      const [goals, groups] = await Promise.allSettled([pf.goals(), pf.groups()]);
       const d: HomeData = {
         plan, recent: recent.items,
-        week: week.status === 'fulfilled' ? week.value.items : [],
         goals: goals.status === 'fulfilled' ? goals.value : [],
         groups: groups.status === 'fulfilled' ? groups.value : [],
       };
@@ -46,7 +40,7 @@ export default function Home() {
       const snap = isNetworkError(e) ? readSnapshot<Partial<HomeData>>('home') : null;
       if (!snap) throw e;
       setSavedAt(snap.at);
-      return { plan: null, recent: [], week: [], goals: [], groups: [], ...snap.data };
+      return { plan: null, recent: [], goals: [], groups: [], ...snap.data };
     }
   }, []);
   const first = user?.fullName.split(' ')[0] ?? '';
@@ -64,7 +58,7 @@ export default function Home() {
       <Notice>{data.error && isNetworkError(data.error) ? 'You are offline and this phone has no saved figures yet.' : data.error?.message}</Notice>
       {savedAt && <p className="mb-3 text-sm text-ink-soft">Offline · figures from {new Date(savedAt).toLocaleString('en-KE', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</p>}
       {data.loading && !data.data ? <Loading /> : data.data?.plan?.status_ ? (
-        <Dashboard d={data.data} plan={data.data.plan} onTogglePaid={togglePaid} />
+        <HomeContent d={data.data} plan={data.data.plan} onTogglePaid={togglePaid} />
       ) : (
         <>
           <Panel variant="highlight">
@@ -87,13 +81,11 @@ const LEVEL: Record<Level, { text: string; cls: string }> = {
   CRITICAL: { text: 'Money running low', cls: 'bg-overspend-soft text-overspend' },
 };
 
-function Dashboard({ d, plan, onTogglePaid }: { d: HomeData; plan: SurvivalPlan; onTogglePaid: (p: SurvivalPlan, id: string, paid: boolean) => void }) {
+function HomeContent({ d, plan, onTogglePaid }: { d: HomeData; plan: SurvivalPlan; onTogglePaid: (p: SurvivalPlan, id: string, paid: boolean) => void }) {
   const st = plan.status_!;
   const over = st.leftTodayCents < 0;
   const total = plan.planningDays;
   const lasts = st.runwayDays === null ? total : Math.min(total, st.dayNo - 1 + st.runwayDays);
-  const paid = plan.essentials.filter((e) => e.isPaid).reduce((s, e) => s + e.amountCents, 0);
-  const balance = plan.totals.fundingCents - st.spentTotalCents - paid;
   const week = st.envelopes.find((e) => e.weekNo === st.currentWeek);
   const level = LEVEL[st.level];
 
@@ -117,28 +109,21 @@ function Dashboard({ d, plan, onTogglePaid }: { d: HomeData; plan: SurvivalPlan;
 
       {st.level === 'CRITICAL' && <SupportPanel />}
 
-      <div className="grid grid-cols-2 gap-3">
-        <Stat label="Balance" value={ksh(balance)} note="money not yet spent" />
-        <Stat label="Flexible left" value={ksh(st.remainingFlexibleCents)} note={`for ${st.daysLeft} day${st.daysLeft === 1 ? '' : 's'}`} />
-        <Stat label="Daily average" value={ksh(st.avgDailyCents)} note={`limit ${whole(plan.dailyLimitCents)}`}
-          bad={st.avgDailyCents > plan.dailyLimitCents} />
-        <Panel className="!mb-0">
-          <Label>This week</Label>
-          <p className="num whitespace-nowrap text-base font-semibold text-heading">{week ? `${whole(week.spentCents)} / ${whole(week.allocatedCents)}` : '–'}</p>
-          {week && <Bar className="mt-2" percent={week.allocatedCents > 0 ? (week.spentCents / week.allocatedCents) * 100 : 100}
-            tone={week.spentCents > week.allocatedCents ? 'bad' : 'good'} label="This week's envelope used" />}
-        </Panel>
-      </div>
+      <Link to="/dashboard" className="mb-3 flex items-center justify-between gap-3 rounded-2xl border-[1.5px] border-line bg-surface px-4 py-3">
+        <span className="min-w-0">
+          <span className="block font-semibold text-heading">This week: {week ? `${whole(week.spentCents)} of ${whole(week.allocatedCents)}` : '–'}</span>
+          <span className="block text-sm text-ink-soft">See weeks 1 to 4, the last 7 days and categories</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-leaf"><Icon name="chart" size={18} />Dashboard</span>
+      </Link>
 
-      <Panel className="mt-3">
+      <Panel>
         <Label>Runway</Label>
         <p className="font-display text-xl font-bold text-heading">Money lasts {lasts} of {total} days</p>
         <Bar className="my-3" percent={(lasts / total) * 100} tone={st.runsOutEarly ? 'bad' : 'good'} label="Runway" />
         <p className="text-ink-soft">{st.runsOutEarly ? `At this pace the money runs out ${total - lasts} day${total - lasts === 1 ? '' : 's'} early.` : 'At this pace the money lasts until the next disbursement.'}</p>
       </Panel>
 
-      <LastSevenDays entries={d.week} limitCents={st.safeToSpendCents} />
-      <Categories items={st.byCategory} />
 
       {plan.essentials.length > 0 && (
         <Panel>
@@ -179,112 +164,6 @@ function QuickActions() {
         </Link>
       ))}
     </nav>
-  );
-}
-
-function Stat({ label, value, note, bad }: { label: string; value: string; note: string; bad?: boolean }) {
-  return (
-    <Panel className="!mb-0">
-      <Label>{label}</Label>
-      <p className={`num text-lg font-semibold ${bad ? 'text-overspend' : 'text-heading'}`}>{value}</p>
-      <p className="text-xs text-ink-soft">{note}</p>
-    </Panel>
-  );
-}
-
-const nairobiDay = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Nairobi' }).format(new Date(iso));
-const weekday = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' });
-
-/** The last seven days in one chart: bars for each day's spending against today's limit, and a line for the running total. */
-function LastSevenDays({ entries, limitCents }: { entries: ExpenseRow[]; limitCents: number }) {
-  const today = todayIso();
-  const days = Array.from({ length: 7 }, (_, i) => addDaysIso(today, i - 6));
-  const spent = days.map((day) => entries.filter((e) => e.type === 'expense' && nairobiDay(e.occurredAt) === day)
-    .reduce((s, e) => s + e.amountCents, 0));
-  let running = 0;
-  const points = days.map((day, i) => ({ day: weekday(day), spent: spent[i] ?? 0, total: (running += spent[i] ?? 0), isToday: day === today }));
-  const overDays = spent.filter((s) => s > limitCents).length;
-  const weekTotal = running;
-  const summary = `Spending over the last seven days: ${points.map((p) => `${p.day} KSh ${whole(p.spent)}`).join(', ')}. `
-    + `Running total KSh ${whole(weekTotal)}. Today's limit KSh ${whole(limitCents)}; over it on ${overDays} day${overDays === 1 ? '' : 's'}.`;
-
-  return (
-    <Panel>
-      <Label>Last 7 days</Label>
-      <div role="img" aria-label={summary} className="h-[200px]">
-        <Suspense fallback={<div className="h-full animate-pulse rounded-xl bg-line/40" />}>
-          <HomeChart points={points} limitCents={limitCents} />
-        </Suspense>
-      </div>
-      <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft" aria-hidden="true">
-        <li className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-leaf" />Spent each day (left scale)</li>
-        <li className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-overspend" />Over the limit</li>
-        <li className="flex items-center gap-1.5"><span className="h-0.5 w-5 rounded bg-coin" />Running total (right scale)</li>
-        <li className="flex items-center gap-1.5"><span className="w-5 border-t-2 border-dashed border-heading" />Today's limit</li>
-      </ul>
-      <p className="mt-2 text-sm text-ink-soft">
-        {weekTotal === 0 ? 'No spending recorded in the last seven days.'
-          : `KSh ${whole(weekTotal)} spent in the last 7 days · over today's limit on ${overDays} day${overDays === 1 ? '' : 's'}`}
-      </p>
-    </Panel>
-  );
-}
-
-/** Slice colours for the category chart: each a different lightness, so slices can be told apart without colour vision. */
-const SLICES = [
-  { stroke: 'stroke-heading', dot: 'bg-heading' },
-  { stroke: 'stroke-leaf', dot: 'bg-leaf' },
-  { stroke: 'stroke-coin', dot: 'bg-coin' },
-  { stroke: 'stroke-slate', dot: 'bg-slate' },
-  { stroke: 'stroke-line', dot: 'bg-line' },
-];
-
-/** Where the money went in this plan: a donut chart with its legend, largest category first. */
-function Categories({ items }: { items: { categoryId: string | null; name: string; spentCents: number }[] }) {
-  const sorted = [...items].filter((c) => c.spentCents > 0).sort((a, b) => b.spentCents - a.spentCents);
-  if (!sorted.length) return null;
-  const top = sorted.slice(0, 4);
-  const others = sorted.slice(4).reduce((s, c) => s + c.spentCents, 0);
-  const rows = others > 0 ? [...top, { categoryId: 'others', name: 'Other', spentCents: others }] : top;
-  const totalSpent = sorted.reduce((s, c) => s + c.spentCents, 0);
-  const pct = (c: number) => (c / totalSpent) * 100;
-  const summary = `Spending by category: ${rows.map((c) => `${c.name} KSh ${whole(c.spentCents)} (${Math.round(pct(c.spentCents))}%)`).join(', ')}.`;
-  let start = 0;
-
-  return (
-    <Panel>
-      <Label right={<Link to="/plan" className="text-sm text-ink underline underline-offset-4">Plan</Link>}>Where your money went</Label>
-      <div className="flex items-center gap-5">
-        <div className="relative h-32 w-32 shrink-0">
-          <svg viewBox="0 0 42 42" className="h-full w-full -rotate-90" role="img" aria-label={summary}>
-            <circle cx="21" cy="21" r="15.9155" fill="none" strokeWidth="6" className="stroke-sunken" />
-            {rows.map((c, i) => {
-              const share = pct(c.spentCents);
-              const el = (
-                <circle key={c.categoryId ?? c.name} cx="21" cy="21" r="15.9155" fill="none" strokeWidth="6"
-                  strokeDasharray={`${Math.max(share - 0.6, 0.4)} ${100 - Math.max(share - 0.6, 0.4)}`} strokeDashoffset={-start}
-                  className={SLICES[i % SLICES.length]!.stroke} />
-              );
-              start += share;
-              return el;
-            })}
-          </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center" aria-hidden="true">
-            <span className="num text-sm font-semibold text-heading">{whole(totalSpent)}</span>
-            <span className="text-[11px] text-ink-soft">spent</span>
-          </div>
-        </div>
-        <ul className="min-w-0 flex-1 space-y-1.5" aria-hidden="true">
-          {rows.map((c, i) => (
-            <li key={c.categoryId ?? c.name} className="flex items-center gap-2 text-[15px]">
-              <span className={`h-3 w-3 shrink-0 rounded-sm ${SLICES[i % SLICES.length]!.dot}`} />
-              <span className="min-w-0 flex-1 truncate text-ink">{c.name}</span>
-              <span className="num shrink-0 text-heading">{Math.round(pct(c.spentCents))}%</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </Panel>
   );
 }
 

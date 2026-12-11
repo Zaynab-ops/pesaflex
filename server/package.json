@@ -11,6 +11,7 @@
     "seed": "tsx src/db/seed.ts",
     "test": "vitest run",
     "seed:demo": "tsx src/db/seed.ts --demo",
+    "demo:weeks": "tsx scripts/demo-weeks.ts",
     "test:coverage": "vitest run --coverage",
     "ml:train": "python3 ml/make_dataset.py && python3 ml/train_category_model.py"
   },

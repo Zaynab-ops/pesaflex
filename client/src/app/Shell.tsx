@@ -48,6 +48,7 @@ function AlertsProvider({ children }: { children: ReactNode }) {
 // ---------------------------------------------------------------- navigation
 const TABS: { to: string; label: string; icon: IconName; end?: boolean }[] = [
   { to: '/', label: 'Home', icon: 'home', end: true },
+  { to: '/dashboard', label: 'Dashboard', icon: 'chart' },
   { to: '/plan', label: 'Plan', icon: 'plan' },
   { to: '/add', label: 'Add', icon: 'add' },
   { to: '/goals', label: 'Goals', icon: 'goals' },
@@ -92,7 +93,7 @@ export function StudentShell() {
 
           {/* phones and tablets: the wireframes' bottom bar */}
           <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 border-t-[1.5px] border-line bg-paper/95 backdrop-blur lg:hidden pb-[env(safe-area-inset-bottom)]">
-            <div className="mx-auto grid max-w-2xl grid-cols-5">
+            <div className="mx-auto grid max-w-2xl grid-cols-6">
               {TABS.map((t) => (
                 <NavLink key={t.to} to={t.to} end={t.end} className="group flex min-h-[64px] flex-col items-center justify-center gap-1 pt-1.5">
                   {({ isActive: a }) => { const isActive = on(t.to, a); return (
@@ -100,7 +101,7 @@ export function StudentShell() {
                       <span className={`grid h-8 w-9 place-items-center rounded-lg border-[1.5px] border-primary transition-colors ${isActive ? 'bg-primary text-primary-fg' : 'bg-mint text-primary group-hover:bg-leaf-100'}`}>
                         <Icon name={t.icon} size={18} />
                       </span>
-                      <span className={`text-[12.5px] ${isActive ? 'font-bold text-heading' : 'text-ink-soft'}`}>{t.label}</span>
+                      <span className={`text-[11.5px] ${isActive ? 'font-bold text-heading' : 'text-ink-soft'}`}>{t.label}</span>
                     </>
                   ); }}
                 </NavLink>
