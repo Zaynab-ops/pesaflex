@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { GroupSummary } from '@shared/groups';
 import type { ExpenseRow, Goal, Level, SupportResource, SurvivalPlan } from '@shared/planning';
@@ -8,6 +8,9 @@ import { useAsync } from '../../lib/useAsync';
 import { addDaysIso, ksh, pf, shortDay, todayIso, whole } from '../data';
 import { useUnreadAlerts } from '../Shell';
 import { Bar, BarButton, Empty, Icon, Label, Loading, Notice, Panel, Row, Screen } from '../ui';
+
+// the chart library loads only when the dashboard has a plan to chart (the Plan screen shares it)
+const HomeChart = lazy(() => import('../HomeChart'));
 
 /** Everything the dashboard shows; also kept on the phone so it can be shown offline. */
 interface HomeData {
@@ -192,40 +195,33 @@ function Stat({ label, value, note, bad }: { label: string; value: string; note:
 const nairobiDay = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Nairobi' }).format(new Date(iso));
 const weekday = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' });
 
-/** Spending on each of the last seven days against today's limit. */
+/** The last seven days in one chart: bars for each day's spending against today's limit, and a line for the running total. */
 function LastSevenDays({ entries, limitCents }: { entries: ExpenseRow[]; limitCents: number }) {
   const today = todayIso();
   const days = Array.from({ length: 7 }, (_, i) => addDaysIso(today, i - 6));
   const spent = days.map((day) => entries.filter((e) => e.type === 'expense' && nairobiDay(e.occurredAt) === day)
     .reduce((s, e) => s + e.amountCents, 0));
-  const top = Math.max(limitCents, ...spent, 1);
+  let running = 0;
+  const points = days.map((day, i) => ({ day: weekday(day), spent: spent[i] ?? 0, total: (running += spent[i] ?? 0), isToday: day === today }));
   const overDays = spent.filter((s) => s > limitCents).length;
-  const weekTotal = spent.reduce((a, b) => a + b, 0);
-  const summary = `Spending over the last seven days: ${days.map((d, i) => `${weekday(d)} KSh ${whole(spent[i] ?? 0)}`).join(', ')}. `
-    + `Today's limit KSh ${whole(limitCents)}; over it on ${overDays} day${overDays === 1 ? '' : 's'}.`;
+  const weekTotal = running;
+  const summary = `Spending over the last seven days: ${points.map((p) => `${p.day} KSh ${whole(p.spent)}`).join(', ')}. `
+    + `Running total KSh ${whole(weekTotal)}. Today's limit KSh ${whole(limitCents)}; over it on ${overDays} day${overDays === 1 ? '' : 's'}.`;
 
   return (
     <Panel>
-      <Label right={<span className="text-xs text-ink-soft">dashed line = today's limit</span>}>Last 7 days</Label>
-      <div role="img" aria-label={summary} className="relative mt-2 h-28">
-        <div className="absolute inset-x-0 border-t-[1.5px] border-dashed border-ink-soft" style={{ bottom: `${(limitCents / top) * 100}%` }} />
-        <div className="flex h-full items-end justify-between gap-2">
-          {days.map((day, i) => {
-            const v = spent[i] ?? 0;
-            return (
-              <div key={day} className="flex h-full flex-1 items-end justify-center">
-                <div className={`w-full max-w-[28px] rounded-t-md ${v > limitCents ? 'bg-overspend' : day === today ? 'bg-leaf' : 'bg-leaf/50'}`}
-                  style={{ height: v > 0 ? `max(3px, ${(v / top) * 100}%)` : 0 }} />
-              </div>
-            );
-          })}
-        </div>
+      <Label>Last 7 days</Label>
+      <div role="img" aria-label={summary} className="h-[200px]">
+        <Suspense fallback={<div className="h-full animate-pulse rounded-xl bg-line/40" />}>
+          <HomeChart points={points} limitCents={limitCents} />
+        </Suspense>
       </div>
-      <div className="mt-1 flex justify-between gap-2" aria-hidden="true">
-        {days.map((day) => (
-          <span key={day} className={`flex-1 text-center text-xs ${day === today ? 'font-semibold text-heading' : 'text-ink-soft'}`}>{weekday(day)}</span>
-        ))}
-      </div>
+      <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft" aria-hidden="true">
+        <li className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-leaf" />Spent each day (left scale)</li>
+        <li className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-overspend" />Over the limit</li>
+        <li className="flex items-center gap-1.5"><span className="h-0.5 w-5 rounded bg-coin" />Running total (right scale)</li>
+        <li className="flex items-center gap-1.5"><span className="w-5 border-t-2 border-dashed border-heading" />Today's limit</li>
+      </ul>
       <p className="mt-2 text-sm text-ink-soft">
         {weekTotal === 0 ? 'No spending recorded in the last seven days.'
           : `KSh ${whole(weekTotal)} spent in the last 7 days · over today's limit on ${overDays} day${overDays === 1 ? '' : 's'}`}
@@ -234,7 +230,16 @@ function LastSevenDays({ entries, limitCents }: { entries: ExpenseRow[]; limitCe
   );
 }
 
-/** Where the money went in this plan, largest first. */
+/** Slice colours for the category chart: each a different lightness, so slices can be told apart without colour vision. */
+const SLICES = [
+  { stroke: 'stroke-heading', dot: 'bg-heading' },
+  { stroke: 'stroke-leaf', dot: 'bg-leaf' },
+  { stroke: 'stroke-coin', dot: 'bg-coin' },
+  { stroke: 'stroke-slate', dot: 'bg-slate' },
+  { stroke: 'stroke-line', dot: 'bg-line' },
+];
+
+/** Where the money went in this plan: a donut chart with its legend, largest category first. */
 function Categories({ items }: { items: { categoryId: string | null; name: string; spentCents: number }[] }) {
   const sorted = [...items].filter((c) => c.spentCents > 0).sort((a, b) => b.spentCents - a.spentCents);
   if (!sorted.length) return null;
@@ -242,21 +247,43 @@ function Categories({ items }: { items: { categoryId: string | null; name: strin
   const others = sorted.slice(4).reduce((s, c) => s + c.spentCents, 0);
   const rows = others > 0 ? [...top, { categoryId: 'others', name: 'Other', spentCents: others }] : top;
   const totalSpent = sorted.reduce((s, c) => s + c.spentCents, 0);
-  const largest = sorted[0]?.spentCents ?? 1;
+  const pct = (c: number) => (c / totalSpent) * 100;
+  const summary = `Spending by category: ${rows.map((c) => `${c.name} KSh ${whole(c.spentCents)} (${Math.round(pct(c.spentCents))}%)`).join(', ')}.`;
+  let start = 0;
+
   return (
     <Panel>
       <Label right={<Link to="/plan" className="text-sm text-ink underline underline-offset-4">Plan</Link>}>Where your money went</Label>
-      <ul className="space-y-2.5">
-        {rows.map((c) => (
-          <li key={c.categoryId ?? c.name}>
-            <div className="flex items-baseline justify-between gap-3 text-[15px]">
-              <span className="min-w-0 truncate text-ink">{c.name}</span>
-              <span className="num shrink-0 text-heading">{ksh(c.spentCents)} <span className="text-xs text-ink-soft">{Math.round((c.spentCents / totalSpent) * 100)}%</span></span>
-            </div>
-            <Bar className="mt-1" percent={(c.spentCents / largest) * 100} label={`${c.name} share of spending`} />
-          </li>
-        ))}
-      </ul>
+      <div className="flex items-center gap-5">
+        <div className="relative h-32 w-32 shrink-0">
+          <svg viewBox="0 0 42 42" className="h-full w-full -rotate-90" role="img" aria-label={summary}>
+            <circle cx="21" cy="21" r="15.9155" fill="none" strokeWidth="6" className="stroke-sunken" />
+            {rows.map((c, i) => {
+              const share = pct(c.spentCents);
+              const el = (
+                <circle key={c.categoryId ?? c.name} cx="21" cy="21" r="15.9155" fill="none" strokeWidth="6"
+                  strokeDasharray={`${Math.max(share - 0.6, 0.4)} ${100 - Math.max(share - 0.6, 0.4)}`} strokeDashoffset={-start}
+                  className={SLICES[i % SLICES.length]!.stroke} />
+              );
+              start += share;
+              return el;
+            })}
+          </svg>
+          <div className="absolute inset-0 flex flex-col items-center justify-center" aria-hidden="true">
+            <span className="num text-sm font-semibold text-heading">{whole(totalSpent)}</span>
+            <span className="text-[11px] text-ink-soft">spent</span>
+          </div>
+        </div>
+        <ul className="min-w-0 flex-1 space-y-1.5" aria-hidden="true">
+          {rows.map((c, i) => (
+            <li key={c.categoryId ?? c.name} className="flex items-center gap-2 text-[15px]">
+              <span className={`h-3 w-3 shrink-0 rounded-sm ${SLICES[i % SLICES.length]!.dot}`} />
+              <span className="min-w-0 flex-1 truncate text-ink">{c.name}</span>
+              <span className="num shrink-0 text-heading">{Math.round(pct(c.spentCents))}%</span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </Panel>
   );
 }

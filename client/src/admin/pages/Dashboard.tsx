@@ -3,7 +3,7 @@ import type { DashboardResponse } from '@shared/admin';
 import { api, qs } from '../../lib/api';
 import { date, kes } from '../../lib/format';
 import { useAsync } from '../../lib/useAsync';
-import { CountChart, StatusChart, StatusStrip, VolumeChart, type Interval } from '../charts';
+import { GrowthComboChart, IncomeSpendingComboChart, OutcomeComboChart, RecordsComboChart, StatusStrip, type Interval } from '../charts';
 import { useAdmin } from '../session';
 import { Badge, Card, DataTable, DateRange, ErrorBox, Kpi, Page, presetRange, Ref, TxnStatusBadge, useUrlFilters } from '../ui';
 
@@ -63,21 +63,25 @@ export default function Dashboard() {
           sub={d && `${d.users.flagged} flagged · ${d.openTickets} open tickets · ${t!.failed} failed`} tone={d && d.users.flagged + d.openTickets > 0 ? 'warn' : 'default'} />
       </div>
 
-      <div className="mb-4 grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <Card title="Transaction volume" aside={<span className="eyebrow">Successful records, by {interval}</span>}>
-          {d ? <VolumeChart data={d.volume} interval={interval} /> : <div className="h-[260px] animate-pulse rounded bg-mint" />}
+      {/* four combined charts: each puts two related measures in one chart, drawn differently */}
+      <div className="mb-4 grid gap-4 xl:grid-cols-2">
+        <Card title="Income vs spending" aside={<span className="eyebrow">Area: income · line: spending</span>}>
+          {d ? <IncomeSpendingComboChart data={d.volume} interval={interval} /> : <div className="h-[250px] animate-pulse rounded bg-mint" />}
         </Card>
-        <Card title="New registrations" aside={<span className="eyebrow">Students, by {interval}</span>}>
-          {d ? <CountChart data={d.registrations} interval={interval} name="Registrations" height={260} kind="bar" /> : <div className="h-[260px] animate-pulse rounded bg-mint" />}
+        <Card title="Records and average amount" aside={<span className="eyebrow">Bars: records · line: average</span>}>
+          {d ? <RecordsComboChart data={d.volume} interval={interval} /> : <div className="h-[250px] animate-pulse rounded bg-mint" />}
+        </Card>
+        <Card title="Student growth" aside={<span className="eyebrow">Bars: new · line: total</span>}>
+          {d ? <GrowthComboChart data={d.registrations} interval={interval} baseline={d.users.total - d.users.newInRange} /> : <div className="h-[250px] animate-pulse rounded bg-mint" />}
+        </Card>
+        <Card title="Transaction outcomes" aside={<span className="eyebrow">Bars: counts · line: success rate</span>}>
+          {d ? <OutcomeComboChart data={d.statusSeries} interval={interval} /> : <div className="h-[250px] animate-pulse rounded bg-mint" />}
         </Card>
       </div>
 
       {can('reports.view') && <GroupsCard />}
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
-        <Card title="Successful vs failed" aside={<span className="eyebrow">Count by {interval}</span>}>
-          {d ? <StatusChart data={d.statusSeries} interval={interval} /> : <div className="h-[240px] animate-pulse rounded bg-mint" />}
-        </Card>
+      <div className="grid gap-4">
         <Card title="Latest transactions" pad={false} aside={can('transactions.view') && <Link to="/admin/transactions" className="mr-4 text-sm font-semibold text-leaf hover:underline sm:mr-5">View all</Link>}>
           <DataTable label="Latest transactions" minWidth={560} rows={d?.recentTransactions} loading={loading} rowKey={(r) => r.id}
             onRowClick={can('transactions.view') ? (r) => nav(`/admin/transactions?q=${r.reference}`) : undefined}

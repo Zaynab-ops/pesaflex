@@ -1,5 +1,5 @@
 import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import { kes, kesCompact } from '../lib/format';
 import { useChartColors } from './theme';
@@ -161,5 +161,108 @@ export function StatusStrip({ counts }: { counts: { successful: number; pending:
         ))}
       </dl>
     </div>
+  );
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Combined charts for the dashboard: each shows two related measures in one chart, drawn in two
+ * different ways (bars with a line, or an area with a line), with a second scale where the units differ.
+ * ------------------------------------------------------------------------------------------- */
+type VolumePoint = { period: string; incomeCents: number; expenseCents: number; count: number };
+type StatusPoint = { period: string; successful: number; failed: number; pending: number; reversed: number };
+
+function Combo({ label, height, data, interval, children }: {
+  label: string; height: number; data: Record<string, unknown>[]; interval: Interval; children: (ax: ReturnType<typeof useAxes>) => React.ReactNode;
+}) {
+  const ax = useAxes();
+  return (
+    <div style={{ height }} role="img" aria-label={label}>
+      <ResponsiveContainer>
+        <ComposedChart data={data} margin={{ top: 8, right: 4, bottom: 0, left: 4 }}>
+          <CartesianGrid stroke={ax.c.grid} vertical={false} />
+          <XAxis dataKey="period" tick={ax.tick} tickLine={false} axisLine={{ stroke: ax.c.grid }} tickFormatter={(p: string) => periodLabel(p, interval)} minTickGap={16} />
+          {children(ax)}
+        </ComposedChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+/** Records logged per period (bars) and the average amount of a record (line, right scale). */
+export function RecordsComboChart({ data, interval, height = 250 }: { data: VolumePoint[]; interval: Interval; height?: number }) {
+  const rows = data.map((d) => ({ period: d.period, count: d.count, avgCents: d.count ? Math.round((d.incomeCents + d.expenseCents) / d.count) : null }));
+  const names: Record<string, string> = { count: 'Records logged', avgCents: 'Average amount' };
+  return (
+    <Combo height={height} data={rows} interval={interval} label={`Records logged and average amount per record. Most recent: ${describe(rows, ['period', 'count', 'avgCents'])}`}>
+      {({ c, tick, tooltip }) => <>
+        <YAxis yAxisId="n" allowDecimals={false} tick={tick} tickLine={false} axisLine={false} width={40} />
+        <YAxis yAxisId="kes" orientation="right" tick={{ ...tick, fill: c.coin }} tickLine={false} axisLine={false} width={60} tickFormatter={(v: number) => kesCompact(v)} />
+        <Tooltip {...tooltip} cursor={{ fill: c.soft, opacity: 0.4 }} labelFormatter={(p: string) => periodLabel(p, interval, true)}
+          formatter={(v: number, k: string) => [k === 'avgCents' ? kes(v) : v.toLocaleString(), names[k] ?? k]} />
+        <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} formatter={(k: string) => names[k] ?? k} />
+        <Bar yAxisId="n" dataKey="count" fill={c.primary} radius={[4, 4, 0, 0]} maxBarSize={22} />
+        <Line yAxisId="kes" dataKey="avgCents" stroke={c.coin} strokeWidth={2.5} dot={{ r: 3 }} connectNulls />
+      </>}
+    </Combo>
+  );
+}
+
+/** Money students recorded coming in (shaded area) against money going out (line), on one scale. */
+export function IncomeSpendingComboChart({ data, interval, height = 250 }: { data: VolumePoint[]; interval: Interval; height?: number }) {
+  const names: Record<string, string> = { incomeCents: 'Income recorded', expenseCents: 'Spending recorded' };
+  return (
+    <Combo height={height} data={data} interval={interval} label={`Income and spending recorded by students. Most recent: ${describe(data, ['period', 'incomeCents', 'expenseCents'])}`}>
+      {({ c, tick, tooltip }) => <>
+        <defs><linearGradient id="g-income" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={c.primary} stopOpacity={0.35} /><stop offset="100%" stopColor={c.primary} stopOpacity={0.02} /></linearGradient></defs>
+        <YAxis tick={tick} tickLine={false} axisLine={false} width={64} tickFormatter={(v: number) => kesCompact(v)} />
+        <Tooltip {...tooltip} labelFormatter={(p: string) => periodLabel(p, interval, true)} formatter={(v: number, k: string) => [kes(v), names[k] ?? k]} />
+        <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} formatter={(k: string) => names[k] ?? k} />
+        <Area dataKey="incomeCents" stroke={c.primary} strokeWidth={2} fill="url(#g-income)" />
+        <Line dataKey="expenseCents" stroke={c.red} strokeWidth={2.5} dot={false} />
+      </>}
+    </Combo>
+  );
+}
+
+/** New registrations per period (bars) and the total number of students (line, right scale). */
+export function GrowthComboChart({ data, interval, baseline, height = 250 }: {
+  data: { period: string; count: number }[]; interval: Interval; baseline: number; height?: number;
+}) {
+  let total = baseline;
+  const rows = data.map((d) => ({ period: d.period, count: d.count, total: (total += d.count) }));
+  const names: Record<string, string> = { count: 'New students', total: 'Total students' };
+  return (
+    <Combo height={height} data={rows} interval={interval} label={`New registrations and total students. Most recent: ${describe(rows, ['period', 'count', 'total'])}`}>
+      {({ c, tick, tooltip }) => <>
+        <YAxis yAxisId="new" allowDecimals={false} tick={tick} tickLine={false} axisLine={false} width={36} />
+        <YAxis yAxisId="all" orientation="right" allowDecimals={false} tick={{ ...tick, fill: c.deep }} tickLine={false} axisLine={false} width={44} />
+        <Tooltip {...tooltip} cursor={{ fill: c.soft, opacity: 0.4 }} labelFormatter={(p: string) => periodLabel(p, interval, true)}
+          formatter={(v: number, k: string) => [v.toLocaleString(), names[k] ?? k]} />
+        <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} formatter={(k: string) => names[k] ?? k} />
+        <Bar yAxisId="new" dataKey="count" fill={c.coin} radius={[4, 4, 0, 0]} maxBarSize={22} />
+        <Line yAxisId="all" dataKey="total" stroke={c.deep} strokeWidth={2.5} dot={false} />
+      </>}
+    </Combo>
+  );
+}
+
+/** Successful records per period (bars) and the success rate of settled records (line, right scale, %). */
+export function OutcomeComboChart({ data, interval, height = 250 }: { data: StatusPoint[]; interval: Interval; height?: number }) {
+  const rows = data.map((d) => ({ period: d.period, successful: d.successful, failed: d.failed,
+    rate: d.successful + d.failed ? Math.round((d.successful / (d.successful + d.failed)) * 1000) / 10 : null }));
+  const names: Record<string, string> = { successful: 'Successful', failed: 'Failed', rate: 'Success rate' };
+  return (
+    <Combo height={height} data={rows} interval={interval} label={`Successful and failed records and the success rate. Most recent: ${describe(rows, ['period', 'successful', 'failed', 'rate'])}`}>
+      {({ c, tick, tooltip }) => <>
+        <YAxis yAxisId="n" allowDecimals={false} tick={tick} tickLine={false} axisLine={false} width={40} />
+        <YAxis yAxisId="pct" orientation="right" domain={[0, 100]} tick={{ ...tick, fill: c.deep }} tickLine={false} axisLine={false} width={44} tickFormatter={(v: number) => `${v}%`} />
+        <Tooltip {...tooltip} cursor={{ fill: c.soft, opacity: 0.4 }} labelFormatter={(p: string) => periodLabel(p, interval, true)}
+          formatter={(v: number, k: string) => [k === 'rate' ? `${v}%` : v.toLocaleString(), names[k] ?? k]} />
+        <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} formatter={(k: string) => names[k] ?? k} />
+        <Bar yAxisId="n" dataKey="successful" stackId="s" fill={c.primary} maxBarSize={22} />
+        <Bar yAxisId="n" dataKey="failed" stackId="s" fill={c.red} radius={[4, 4, 0, 0]} maxBarSize={22} />
+        <Line yAxisId="pct" dataKey="rate" stroke={c.deep} strokeWidth={2.5} strokeDasharray="5 3" dot={{ r: 3 }} connectNulls />
+      </>}
+    </Combo>
   );
 }
